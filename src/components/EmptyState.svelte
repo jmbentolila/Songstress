@@ -81,9 +81,20 @@
 
 <style>
   .empty {
-    position: absolute;
+    /* Fixed, not absolute: this sits inside AlbumGrid, whose .grid box is
+       0px tall when it holds no rows, so an inset:gap box collapsed to
+       zero height and the column overflowed equally up and down (the mark
+       and headline were clipped off the top). .app carries `contain: paint`,
+       which makes it the containing block for fixed descendants, so these
+       offsets are window coordinates — the same space the sidebar and the
+       playbar live in. Measured 2026-12-06 on a fresh install, empty
+       library: grid h=0, empty box h=0, content top-pinned. */
+    position: fixed;
     inset: var(--gap);
     left: calc(var(--sidebar-width) + var(--gap));
+    /* .content reserves the playbar's height by ending above it; a fixed box
+       has to say so itself or it centres into the shelf. */
+    bottom: calc(var(--playbar-h) + var(--gap));
     display: flex;
     flex-direction: column;
     align-items: center;

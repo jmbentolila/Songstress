@@ -5,6 +5,27 @@ This is the record, not the state: current state lives in `PLAN.md`, and this
 file is the evidence behind it. Sections are kept verbatim, in their original
 order. The index of every section is `README.md` next to this file.
 
+## 2026-12-06 — the empty state was pinned to the top of the grid
+
+- On a fresh install with nothing indexed, the welcome screen rendered as a
+  strip of text and buttons at the top of the main area: the stencil mark and the
+  "Welcome to Songstress" headline were clipped off, and the whole block sat
+  280px right of centre.
+- Cause: `.empty` was `position: absolute; inset: var(--gap)` inside
+  `AlbumGrid`'s `.grid`, and `.grid` is 0px tall when it holds no rows (its only
+  child is absolutely positioned, so it contributes no intrinsic height). The
+  box collapsed to 0 height and its flex column overflowed equally up and down,
+  which clipped the top half. The rule also re-applied the sidebar offset that
+  `.content`'s `padding-left` already carried.
+- Fix: `position: fixed` with `bottom: calc(var(--playbar-h) + var(--gap))`.
+  `.app` carries `contain: paint`, so it is the containing block for fixed
+  descendants and these are window coordinates, the same space the sidebar and
+  playbar use.
+- Measured 2026-12-06 at 1280x800 (dev, empty library): grid h=0, empty box
+  [561,41,678,0] before; after, [280,20,980,676] with `--playbar-h` 84 and
+  `--sidebar-width` 260 resolving. Dev-only until an RPM is built: the installed
+  0.16.14 still renders the old layout.
+
 ## 2026-10-30 — relink moves the track id with the path
 
 - `relink_track` wrote `path` and left `id` behind. The id is

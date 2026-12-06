@@ -89,6 +89,7 @@ Nothing here is pre-approved; each item needs the owner's go.
 | Playbar drag, transport gap, edge shadows, corner resize | ✅ 2026-10-05 · 0.16.7 to 0.16.11 |
 | Expanded-panel choreography and retune | ✅ 2026-10-09 · shipped as 0.16.14 (the 0.16.15 to 0.16.17 chain was consolidated into it, `0161cf4`) |
 | Relink moves the track id with the path; migration-failure journal names its half | ✅ 2026-10-30 · no version bump (version files are watched) |
+| Empty state pinned to the grid's zero height (fresh install) | ✅ 2026-12-06 · 0.16.15, dev-verified; RPM not rebuilt |
 
 ## Archive
 

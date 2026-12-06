@@ -60,6 +60,18 @@ measurements and the reproduction.
   (`height` / `bottom`) on a shared duration token (`--playbar-dur`, 0ms under
   reduced motion) — same visual, ~50–60fps. Reach for `@property` animation only
   when nothing inherits the property.
+
+- **A box absolutely positioned inside `.grid` collapses to zero height when
+  the grid is empty (2026-12-06).** `.grid` is a flex column whose only child in
+  the empty state is positioned, so it contributes no intrinsic height and
+  `.grid` measures 0px. An `inset: var(--gap)` overlay then centres its content
+  in a zero-height box, which overflows equally up and down: the top half is
+  clipped and it reads as "the welcome screen lost its headline". Use
+  `position: fixed` for window-space overlays: `.app` carries `contain: paint`,
+  so it is their containing block and the offsets match the sidebar and playbar
+  tokens. Also check whether `.content`'s padding already carries the sidebar
+  offset before adding it again, or the box lands 280px right of centre.
+  Measured on a fresh install with an empty library; a populated grid hides it.
 - **A transparent absolutely-positioned layer still HIT-TESTS (2026-09-28).** The
   waveform and the straight line are stacked variants; the inactive `.wave` at
   `opacity: 0` swallowed every pointer event, so the line could not be dragged or
