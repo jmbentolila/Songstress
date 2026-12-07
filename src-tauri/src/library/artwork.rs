@@ -143,6 +143,24 @@ fn album_source(conn: &Connection, album_id: &str) -> Option<Source> {
     ))
 }
 
+/// Does this album need the artwork pass? The database records what it has
+/// derived, but not whether those bytes are still on disk, so a cleared cache
+/// directory leaves every row claiming artwork it cannot show. Only albums with
+/// no cover, no derived colour, or a missing thumbnail are reprocessed; the rest
+/// cost one `stat` each.
+fn needs_artwork(
+    cache_dir: &Path,
+    album_id: &str,
+    cover: Option<&str>,
+    color_c1: Option<&str>,
+) -> bool {
+    cover.is_none()
+        || color_c1.is_none()
+        || THUMB_SIZES
+            .iter()
+            .any(|size| !thumb_path(cache_dir, album_id, *size).is_file())
+}
+
 /// Decode + thumbnail + color-extract for one album. DB-free by design so it
 /// can run on rayon workers (rusqlite `Connection` is not `Sync`).
 fn process_album(job: &Job, cache_dir: &Path) -> Option<(String, String, String)> {
@@ -177,8 +195,9 @@ fn process_album(job: &Job, cache_dir: &Path) -> Option<(String, String, String)
 }
 
 /// Process every album that still lacks cover or colors. Returns how many
-/// albums were filled. Per-album failures are skipped silently (the row just
-/// stays NULL and the UI placeholders) — a later rescan retries them.
+/// albums were filled **or whose thumbnails are missing from disk**. Per-album
+/// failures are skipped silently (the row just stays NULL and the UI
+/// placeholders) — a later rescan retries them.
 ///
 /// Three phases: serial prep (ALL database access), rayon-parallel decode/
 /// thumbnails/colors, serial result writes. Progress is driven by an atomic
@@ -194,13 +213,28 @@ pub fn refresh(
     // Phase 1 (serial): resolve sources while we still own the connection.
     let pending: Vec<String> = {
         let mut stmt = conn
-            .prepare("SELECT id FROM albums WHERE cover IS NULL OR color_c1 IS NULL")
+            .prepare("SELECT id, cover, color_c1 FROM albums")
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map([], |r| r.get::<_, String>(0))
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                ))
+            })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())?
+        rows.filter_map(|row| match row {
+            Ok((id, cover, color)) => needs_artwork(
+                cache_dir,
+                &id,
+                cover.as_deref(),
+                color.as_deref(),
+            )
+            .then_some(id),
+            Err(_) => None,
+        })
+        .collect()
     };
     let total = pending.len();
 
@@ -366,6 +400,47 @@ mod tests {
     use super::*;
     use crate::library::{db, scan};
     use std::path::PathBuf;
+
+    #[test]
+    fn a_missing_thumb_counts_as_missing_artwork() {
+        // The database says this album has art; the cache directory does not.
+        // That is exactly the state a cleared cache leaves behind, and before
+        // this predicate existed the artwork pass skipped it forever.
+        let cache = temp_dir("thumbs-gone");
+        let id = "al-test";
+        assert!(
+            needs_artwork(&cache, id, Some("thumb://al-test/512-x.webp"), Some("#abc")),
+            "no thumbnails on disk must ask for a pass"
+        );
+
+        for size in THUMB_SIZES {
+            let path = thumb_path(&cache, id, *size);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+            std::fs::write(&path, b"x").expect("write");
+        }
+        assert!(
+            !needs_artwork(&cache, id, Some("thumb://al-test/512-x.webp"), Some("#abc")),
+            "every size present and colours derived: nothing to do"
+        );
+        assert!(
+            needs_artwork(&cache, id, None, Some("#abc")),
+            "a row with no cover still needs the pass"
+        );
+        assert!(
+            needs_artwork(&cache, id, Some("thumb://al-test/512-x.webp"), None),
+            "a row with no derived colour still needs the pass"
+        );
+
+        // One missing size is enough.
+        std::fs::remove_file(thumb_path(&cache, id, 256)).expect("rm");
+        assert!(needs_artwork(
+            &cache,
+            id,
+            Some("thumb://al-test/512-x.webp"),
+            Some("#abc")
+        ));
+        let _ = std::fs::remove_dir_all(&cache);
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =

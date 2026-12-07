@@ -6,6 +6,17 @@ Moved out of `AGENTS.md` on 2026-10-24 to keep the injected file under
 the 20,000-char context cap. Rules stay in `AGENTS.md`; this file carries the
 measurements and the reproduction.
 
+- **A cleared thumbnail cache is not self-healing unless the artwork pass asks
+  the disk** (2026-12-06). Thumbnails live at
+  `~/.cache/com.yossi.songstress/thumbs/<album_id>/{96,256,512}.webp`, while the
+  database stores only the derived pair and a `thumb://` cover string.
+  `artwork::refresh` used to select on `cover IS NULL OR color_c1 IS NULL`, so a
+  row that had both was skipped forever: delete that cache directory and the
+  grid shows broken images with no path back. It now also reprocesses an album
+  whose thumbnail is missing (`needs_artwork`, one `stat` each), which turns
+  clearing the cache into a rescan rather than a loss. Per-album gradient
+  overrides are `settings` rows under `albumGradient:<id>` and are untouched by
+  any of this.
 - **Debug Rust panics on integer overflow** and a panic inside a Tauri command
   aborts the whole app. Use `u16`/`saturating_*` for pixel math (see the `+8`
   bucket-center incident in git-less history / PLAN.md).

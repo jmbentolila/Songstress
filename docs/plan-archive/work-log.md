@@ -5,6 +5,22 @@ This is the record, not the state: current state lives in `PLAN.md`, and this
 file is the evidence behind it. Sections are kept verbatim, in their original
 order. The index of every section is `README.md` next to this file.
 
+## 2026-12-06 — a cleared cache broke the artwork permanently
+
+- Symptom: most albums in the grid showed a broken image while the panel
+  gradients still rendered. The thumbnail directory under
+  `~/.cache/com.yossi.songstress/thumbs/` had been cleared.
+- Cause: `artwork::refresh` selected `WHERE cover IS NULL OR color_c1 IS NULL`.
+  Rows that already carried both were never reprocessed, so the database kept
+  claiming art whose bytes were gone, and no rescan could bring the tiles back.
+- Fix: the pass now also includes an album whose 96, 256 or 512 thumbnail is
+  missing from disk (`needs_artwork`), which costs one `stat` per album and
+  turns a cleared cache into a rescan instead of permanent damage.
+- Test: `a_missing_thumb_counts_as_missing_artwork` covers the missing-thumb,
+  all-present, no-cover, no-colour and one-size-gone cases.
+- Found by clearing the cache by hand during a housekeeping pass, which is also
+  why `pi-tidy --deep` no longer lists that directory.
+
 ## 2026-12-06 — the empty state was pinned to the top of the grid
 
 - On a fresh install with nothing indexed, the welcome screen rendered as a
